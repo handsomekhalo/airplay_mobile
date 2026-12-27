@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import '../../models/track.dart';
 import '../auth/auth_storage.dart';
 import 'playback_api.dart';
+import 'stream_tracker.dart';
 
 /// Owns the only AudioPlayer in the app. Screens listen to it and call it.
 class PlayerController extends ChangeNotifier {
@@ -22,6 +23,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   final AudioPlayer _player = AudioPlayer();
+  late final StreamTracker _tracker = StreamTracker(_player);
   late final List<StreamSubscription<dynamic>> _subscriptions;
 
   List<Track> _queue = [];
@@ -68,6 +70,7 @@ class PlayerController extends ChangeNotifier {
   /// Stops playback and forgets everything. Used on logout.
   Future<void> reset() async {
     _requestId++; // Cancels any load still in flight.
+    _tracker.finish();
     _queue = [];
     _currentTrack = null;
     _isLoading = false;
@@ -99,6 +102,11 @@ class PlayerController extends ChangeNotifier {
     } else {
       _wantsPlay = true;
       if (_player.processingState == ProcessingState.completed) {
+        // A replay counts as a new play.
+        final token = await AuthStorage.getToken();
+        if (token != null) {
+          _tracker.start(trackId: track.id, authToken: token);
+        }
         await _player.seek(Duration.zero);
       }
       unawaited(_player.play());
@@ -141,15 +149,23 @@ class PlayerController extends ChangeNotifier {
     }
     _lastRecovery = now;
 
-    await _load(track, startAt: _lastPosition, autoPlay: _wantsPlay);
+    await _load(
+      track,
+      startAt: _lastPosition,
+      autoPlay: _wantsPlay,
+      isRecovery: true,
+    );
   }
 
   Future<void> _load(
     Track track, {
     Duration startAt = Duration.zero,
     bool autoPlay = true,
+    bool isRecovery = false,
   }) async {
     final requestId = ++_requestId;
+    // Recovering from an expired URL is the same play, not a new one.
+    if (!isRecovery) _tracker.finish();
 
     _currentTrack = track;
     _lastPosition = startAt;
@@ -174,6 +190,7 @@ class PlayerController extends ChangeNotifier {
       if (requestId != _requestId || _isDisposed) return;
 
       _isLoading = false;
+      if (!isRecovery) _tracker.start(trackId: track.id, authToken: token);
       // Not awaited: play() only completes when playback stops.
       if (_wantsPlay) unawaited(_player.play());
       _notify();
@@ -198,6 +215,7 @@ class PlayerController extends ChangeNotifier {
         unawaited(next());
         return;
       }
+      _tracker.finish();
     }
     _notify();
   }
@@ -212,6 +230,7 @@ class PlayerController extends ChangeNotifier {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    _tracker.dispose();
     _player.dispose();
     super.dispose();
   }
