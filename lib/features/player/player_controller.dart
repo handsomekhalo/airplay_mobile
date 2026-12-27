@@ -13,6 +13,10 @@ class PlayerController extends ChangeNotifier {
     _subscriptions = [
       _player.playingStream.listen((_) => _notify()),
       _player.processingStateStream.listen(_onProcessingState),
+      _player.errorStream.listen((error) => unawaited(_recover(error))),
+      _player.positionStream.listen((position) {
+        if (!_isLoading && _isHealthy) _lastPosition = position;
+      }),
     ];
   }
 
@@ -25,6 +29,11 @@ class PlayerController extends ChangeNotifier {
   bool _isDisposed = false;
   String? _errorMessage;
 
+  // Used to restore playback after the signed URL expires.
+  Duration _lastPosition = Duration.zero;
+  bool _wantsPlay = false;
+  DateTime? _lastRecovery;
+
   // Goes up on every new selection, so a slow older request can't win.
   int _requestId = 0;
 
@@ -33,6 +42,25 @@ class PlayerController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get isPlaying =>
       _player.playing && _player.processingState != ProcessingState.completed;
+
+  bool get hasNext =>
+      _currentIndex != -1 && _currentIndex + 1 < _queue.length;
+
+  Stream<Duration> get positionStream => _player.positionStream;
+  Duration get position => _player.position;
+  Duration get duration =>
+      _player.duration ?? Duration(seconds: _currentTrack?.duration ?? 0);
+
+  bool get _isHealthy =>
+      _player.processingState == ProcessingState.ready ||
+      _player.processingState == ProcessingState.buffering;
+
+  Future<void> seek(Duration target) async {
+    if (_currentTrack == null || _isLoading) return;
+    _lastPosition = target;
+    await _player.seek(target);
+    _notify();
+  }
 
   void setQueue(List<Track> tracks) {
     _queue = List.of(tracks);
@@ -48,8 +76,10 @@ class PlayerController extends ChangeNotifier {
     if (_isLoading) return;
 
     if (isPlaying) {
+      _wantsPlay = false;
       await _player.pause();
     } else {
+      _wantsPlay = true;
       if (_player.processingState == ProcessingState.completed) {
         await _player.seek(Duration.zero);
       }
@@ -75,10 +105,37 @@ class PlayerController extends ChangeNotifier {
   int get _currentIndex =>
       _queue.indexWhere((track) => track.id == _currentTrack?.id);
 
-  Future<void> _load(Track track) async {
+  /// A playback error mid-track usually means the signed URL expired,
+  /// so get a fresh one and carry on from the same position.
+  Future<void> _recover(PlayerException error) async {
+    final track = _currentTrack;
+    if (track == null || _isLoading || _errorMessage != null) return;
+
+    debugPrint('Player error: ${error.code} ${error.message}');
+
+    // A second failure straight after a retry is not an expired URL.
+    final now = DateTime.now();
+    final last = _lastRecovery;
+    if (last != null && now.difference(last) < const Duration(seconds: 10)) {
+      _errorMessage = 'Unable to play this track.';
+      _notify();
+      return;
+    }
+    _lastRecovery = now;
+
+    await _load(track, startAt: _lastPosition, autoPlay: _wantsPlay);
+  }
+
+  Future<void> _load(
+    Track track, {
+    Duration startAt = Duration.zero,
+    bool autoPlay = true,
+  }) async {
     final requestId = ++_requestId;
 
     _currentTrack = track;
+    _lastPosition = startAt;
+    _wantsPlay = autoPlay;
     _isLoading = true;
     _errorMessage = null;
     _notify();
@@ -95,12 +152,12 @@ class PlayerController extends ChangeNotifier {
       );
       if (requestId != _requestId || _isDisposed) return;
 
-      await _player.setUrl(url);
+      await _player.setUrl(url, initialPosition: startAt);
       if (requestId != _requestId || _isDisposed) return;
 
       _isLoading = false;
       // Not awaited: play() only completes when playback stops.
-      unawaited(_player.play());
+      if (_wantsPlay) unawaited(_player.play());
       _notify();
     } catch (e) {
       if (requestId != _requestId || _isDisposed) return;

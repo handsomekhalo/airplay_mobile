@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/track.dart';
 import 'tracks_api.dart';
+import '../player/mini_player.dart';
 import '../player/player_controller.dart';
 
 class BrowseTracksScreen extends StatefulWidget {
@@ -90,6 +91,7 @@ class _BrowseTracksScreenState extends State<BrowseTracksScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A0A),
+      bottomNavigationBar: MiniPlayer(player: widget.player),
       appBar: AppBar(
         backgroundColor: const Color(0xFF111111),
         title: const Text(
