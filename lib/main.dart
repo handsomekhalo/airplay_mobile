@@ -1,7 +1,6 @@
 
 import 'package:flutter/material.dart';
 
-import 'features/tracks/browse_tracks_screen.dart';
 import 'features/auth/login_screen.dart';
 
 void main() {
