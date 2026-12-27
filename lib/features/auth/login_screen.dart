@@ -4,10 +4,13 @@ import 'package:dio/dio.dart';
 
 import 'auth_api.dart';
 import 'auth_storage.dart';
+import '../player/player_controller.dart';
 import '../tracks/browse_tracks_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, required this.player});
+
+  final PlayerController player;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -43,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => const BrowseTracksScreen(),
+          builder: (_) => BrowseTracksScreen(player: widget.player),
         ),
       );
     } on DioException catch (e) {

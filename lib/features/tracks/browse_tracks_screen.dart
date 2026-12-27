@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../../models/track.dart';
 import 'tracks_api.dart';
-import '../auth/auth_storage.dart';
-import '../player/playback_api.dart';
-import 'package:just_audio/just_audio.dart';
+import '../player/player_controller.dart';
 
 class BrowseTracksScreen extends StatefulWidget {
-  const BrowseTracksScreen({super.key});
+  const BrowseTracksScreen({super.key, required this.player});
+
+  final PlayerController player;
 
   @override
   State<BrowseTracksScreen> createState() =>
@@ -21,65 +21,33 @@ class _BrowseTracksScreenState extends State<BrowseTracksScreen> {
   List<Track> tracks = [];
   bool isLoading = true;
   String? error;
-  int? playingTrackId;
-  final AudioPlayer _player = AudioPlayer();
-
-
-
-  
-  
 
   @override
   void initState() {
     super.initState();
+    widget.player.addListener(showPlayerError);
     loadTracks();
   }
 
-Future<void> playTrack(Track track) async {
-  try {
-    final token = await AuthStorage.getToken();
-
-    if (token == null) {
-      throw Exception('Please log in to play music.');
-    }
-
-    if (playingTrackId == track.id && _player.playing) {
-      await _player.pause();
-      setState(() {});
-      return;
-    }
-
-    if (playingTrackId == track.id && !_player.playing) {
-      await _player.play();
-      setState(() {});
-      return;
-    }
-
-    final playUrl = await PlaybackApi.getPlayUrl(
-      trackId: track.id,
-      authToken: token,
-    );
-
-    await _player.setUrl(playUrl);
-
-    setState(() {
-      playingTrackId = track.id;
-    });
-
-    // Don't await: playback can continue until paused or completed.
-    _player.play();
-  } catch (e) {
-    debugPrint('Playback failed: $e');
-
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Unable to play this track.'),
-      ),
-    );
+  @override
+  void dispose() {
+    // Remove the listener only. The app owns and disposes the player.
+    widget.player.removeListener(showPlayerError);
+    super.dispose();
   }
-}
+
+  String? shownError;
+
+  void showPlayerError() {
+    final message = widget.player.errorMessage;
+    if (message != null && message != shownError && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+    shownError = message;
+  }
+
   Future<void> loadTracks() async {
     setState(() {
       isLoading = true;
@@ -101,6 +69,8 @@ Future<void> playTrack(Track track) async {
           .toList();
 
       if (!mounted) return;
+
+      widget.player.setQueue(loadedTracks);
 
       setState(() {
         tracks = loadedTracks;
@@ -206,16 +176,33 @@ Future<void> playTrack(Track track) async {
                                   color: Colors.grey,
                                 ),
                               ),
-                              trailing: IconButton(
-  onPressed: () => playTrack(track),
-  icon: Icon(
-    playingTrackId == track.id && _player.playing
-        ? Icons.pause_circle_filled
-        : Icons.play_circle_fill,
-    color: const Color(0xFFFF6B35),
-    size: 32,
-  ),
-),
+                              trailing: ListenableBuilder(
+                                listenable: widget.player,
+                                builder: (context, _) {
+                                  final isCurrent =
+                                      widget.player.currentTrack?.id == track.id;
+
+                                  if (isCurrent && widget.player.isLoading) {
+                                    return const SizedBox.square(
+                                      dimension: 32,
+                                      child: CircularProgressIndicator(
+                                        color: Color(0xFFFF6B35),
+                                      ),
+                                    );
+                                  }
+
+                                  return IconButton(
+                                    onPressed: () => widget.player.toggle(track),
+                                    icon: Icon(
+                                      isCurrent && widget.player.isPlaying
+                                          ? Icons.pause_circle_filled
+                                          : Icons.play_circle_fill,
+                                      color: const Color(0xFFFF6B35),
+                                      size: 32,
+                                    ),
+                                  );
+                                },
+                              ),
                              
                             ),
                           );

@@ -2,13 +2,27 @@
 import 'package:flutter/material.dart';
 
 import 'features/auth/login_screen.dart';
+import 'features/player/player_controller.dart';
 
 void main() {
   runApp(const AirPlayAfricaApp());
 }
 
-class AirPlayAfricaApp extends StatelessWidget {
+class AirPlayAfricaApp extends StatefulWidget {
   const AirPlayAfricaApp({super.key});
+
+  @override
+  State<AirPlayAfricaApp> createState() => _AirPlayAfricaAppState();
+}
+
+class _AirPlayAfricaAppState extends State<AirPlayAfricaApp> {
+  final PlayerController _player = PlayerController();
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,8 +36,7 @@ class AirPlayAfricaApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      // home: const BrowseTracksScreen(),
-      home: const LoginScreen(),
+      home: LoginScreen(player: _player),
     );
   }
 }
