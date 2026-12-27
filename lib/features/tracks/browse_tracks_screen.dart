@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/track.dart';
+import '../auth/logout.dart';
 import 'tracks_api.dart';
 import '../player/mini_player.dart';
 import '../player/player_controller.dart';
@@ -38,8 +39,20 @@ class _BrowseTracksScreenState extends State<BrowseTracksScreen> {
   }
 
   String? shownError;
+  bool isLoggingOut = false;
+
+  Future<void> signOut() async {
+    isLoggingOut = true;
+    final expired = widget.player.sessionExpired;
+    await logout(context, widget.player, sessionExpired: expired);
+  }
 
   void showPlayerError() {
+    if (widget.player.sessionExpired) {
+      if (mounted && !isLoggingOut) signOut();
+      return;
+    }
+
     final message = widget.player.errorMessage;
     if (message != null && message != shownError && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -101,6 +114,13 @@ class _BrowseTracksScreenState extends State<BrowseTracksScreen> {
             fontWeight: FontWeight.bold,
           ),
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Log out',
+            icon: const Icon(Icons.logout),
+            onPressed: signOut,
+          ),
+        ],
       ),
       body: isLoading
           ? const Center(

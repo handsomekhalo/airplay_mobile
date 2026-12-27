@@ -1,7 +1,7 @@
 
 import 'package:flutter/material.dart';
 
-import 'features/auth/login_screen.dart';
+import 'features/auth/auth_gate.dart';
 import 'features/player/player_controller.dart';
 
 void main() {
@@ -36,7 +36,7 @@ class _AirPlayAfricaAppState extends State<AirPlayAfricaApp> {
           brightness: Brightness.dark,
         ),
       ),
-      home: LoginScreen(player: _player),
+      home: AuthGate(player: _player),
     );
   }
 }

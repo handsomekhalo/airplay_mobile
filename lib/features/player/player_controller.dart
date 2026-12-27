@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -28,6 +29,7 @@ class PlayerController extends ChangeNotifier {
   bool _isLoading = false;
   bool _isDisposed = false;
   String? _errorMessage;
+  bool _sessionExpired = false;
 
   // Used to restore playback after the signed URL expires.
   Duration _lastPosition = Duration.zero;
@@ -40,6 +42,7 @@ class PlayerController extends ChangeNotifier {
   Track? get currentTrack => _currentTrack;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  bool get sessionExpired => _sessionExpired;
   bool get isPlaying =>
       _player.playing && _player.processingState != ProcessingState.completed;
 
@@ -60,6 +63,21 @@ class PlayerController extends ChangeNotifier {
     _lastPosition = target;
     await _player.seek(target);
     _notify();
+  }
+
+  /// Stops playback and forgets everything. Used on logout.
+  Future<void> reset() async {
+    _requestId++; // Cancels any load still in flight.
+    _queue = [];
+    _currentTrack = null;
+    _isLoading = false;
+    _errorMessage = null;
+    _sessionExpired = false;
+    _wantsPlay = false;
+    _lastPosition = Duration.zero;
+    _lastRecovery = null;
+    _notify();
+    await _player.stop();
   }
 
   void setQueue(List<Track> tracks) {
@@ -164,6 +182,10 @@ class PlayerController extends ChangeNotifier {
 
       debugPrint('Playback failed: $e');
       _isLoading = false;
+      // 401 means the server no longer accepts our token.
+      if (e is DioException && e.response?.statusCode == 401) {
+        _sessionExpired = true;
+      }
       _errorMessage = 'Unable to play this track.';
       _notify();
     }
