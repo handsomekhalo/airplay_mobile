@@ -44,6 +44,9 @@ class PlayerController extends ChangeNotifier {
   Track? get currentTrack => _currentTrack;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  bool get wantsPlay => _wantsPlay;
+  bool get isBuffering =>
+      _player.processingState == ProcessingState.buffering;
   bool get sessionExpired => _sessionExpired;
   bool get isPlaying =>
       _player.playing && _player.processingState != ProcessingState.completed;
@@ -111,6 +114,25 @@ class PlayerController extends ChangeNotifier {
       }
       unawaited(_player.play());
     }
+  }
+
+  Future<void> play() async {
+    final track = _currentTrack;
+    if (track == null) return;
+
+    if (_isLoading) {
+      _wantsPlay = true;
+      _notify();
+    } else if (!isPlaying || _errorMessage != null) {
+      await toggle(track);
+    }
+  }
+
+  Future<void> pause() async {
+    // Also covers a pause pressed while the track is still loading.
+    _wantsPlay = false;
+    await _player.pause();
+    _notify();
   }
 
   Future<void> next() async {
